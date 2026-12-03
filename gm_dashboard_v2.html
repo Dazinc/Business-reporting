@@ -152,6 +152,14 @@ tbody td:first-child { text-align: left; font-weight: 600; color: #000000; }
 .status-select { border: none; outline: none; font-size: 0.78rem; color: #1A1A1A; background: transparent; font-family: inherit; width: 100%; padding: 8px 12px; cursor: pointer; appearance: none; -webkit-appearance: none; }
 .add-row-btn { margin-top: 8px; margin-bottom: 16px; background: transparent; border: 1px dashed #FF6B00; color: #CC5500; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; padding: 6px 16px; cursor: pointer; border-radius: 3px; font-family: inherit; }
 .add-row-btn:hover { background: #FFF1E6; }
+.pf-bar { display:flex; flex-wrap:wrap; gap:8px 18px; align-items:center; padding:10px 20px 0; font-size:0.78rem; color:#6B7080; }
+.pf-bar b { color:#1A1D24; font-size:0.95rem; }
+.pf-chip { background:#FFF3E8; color:#CC5500; border-radius:3px; padding:3px 8px; font-weight:600; font-size:0.72rem; letter-spacing:0.03em; }
+.pf-chip.off { background:#F7F8FA; color:#8A8F9C; }
+.pf-reps { display:flex; flex-wrap:wrap; gap:6px 14px; }
+.action-plan-table tr.pf-ro td { color:#1A1D24; font-size:0.82rem; padding:9px 12px; text-align:left; vertical-align:middle; }
+.action-plan-table tr.pf-ro td.pf-num { text-align:right; }
+.pf-num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
 
 /* ---- REPORT ---- */
 .report-main { padding: 32px; max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
@@ -408,12 +416,13 @@ tbody td:first-child { text-align: left; font-weight: 600; color: #000000; }
 <div class="report-section">
     <div class="report-section-header"><span class="report-section-title">New Business &amp; Pipeline</span></div>
     <div>
+      <div class="pf-bar" id="pipeline-feed-bar"><span class="pf-chip off">PPB Pipeline: not connected</span></div>
       <div style="padding:12px 20px 8px;">
         <table class="action-plan-table">
-          <thead><tr><th style="width:5%">#</th><th style="width:25%">Opportunity</th><th style="width:15%">Stage</th><th style="width:15%">Channel</th><th style="width:13%">Owner</th><th style="width:15%">Expected Close</th></tr></thead>
+          <thead><tr><th style="width:5%">#</th><th style="width:25%">Opportunity</th><th style="width:13%">Stage</th><th style="width:14%">Channel</th><th style="width:11%">Owner</th><th style="width:14%">Next / Close</th><th style="width:12%;text-align:right">Actual FYTD</th></tr></thead>
           <tbody id="pipeline-tbody"></tbody>
         </table>
-        <button class="add-row-btn" onclick="addPipelineRow()">+ Add Opportunity</button>
+        <button class="add-row-btn" id="pipeline-add-btn" onclick="addPipelineRow()">+ Add Opportunity</button> <button class="add-row-btn" onclick="loadPipelineFeed(true)">&#8635; Pull from PPB Pipeline</button>
       </div>
       <div class="narrative-block"><div class="narrative-label">Pipeline Commentary</div><textarea class="narrative-textarea" id="n-pipeline" rows="3" placeholder="Won this month, lost deals, notable movements in pipeline..." oninput="markUnsaved()"></textarea></div>
     </div>
@@ -467,9 +476,10 @@ tbody td:first-child { text-align: left; font-weight: 600; color: #000000; }
   <div class="report-section">
     <div class="report-section-header"><div class="report-section-num">2</div><span class="report-section-title">New Business &amp; Pipeline</span></div>
     <div>
+      <div class="pf-bar" id="pv-pipeline-feed-bar"></div>
       <div style="padding:12px 20px 8px;">
         <table class="action-plan-table">
-          <thead><tr><th style="width:5%">#</th><th style="width:28%">Opportunity</th><th style="width:17%">Stage</th><th style="width:17%">Channel</th><th style="width:16%">Owner</th><th style="width:17%">Expected Close</th></tr></thead>
+          <thead><tr><th style="width:5%">#</th><th style="width:27%">Opportunity</th><th style="width:14%">Stage</th><th style="width:15%">Channel</th><th style="width:12%">Owner</th><th style="width:14%">Next / Close</th><th style="width:13%;text-align:right">Actual FYTD</th></tr></thead>
           <tbody id="pv-pipeline-tbody"></tbody>
         </table>
       </div>
@@ -687,6 +697,8 @@ function refreshPresentation(){
   var pvNb=document.getElementById('pv-next-board');
   if(pvNb&&document.activeElement!==pvNb) pvNb.value=nbEl?nbEl.value:'';
 
+  var pvBar=document.getElementById('pv-pipeline-feed-bar'), mBar=document.getElementById('pipeline-feed-bar');
+  if(pvBar&&mBar) pvBar.innerHTML=mBar.innerHTML;
   var pTbody=document.getElementById('pv-pipeline-tbody');
   if(pTbody){
     pTbody.innerHTML='';
@@ -696,9 +708,10 @@ function refreshPresentation(){
       numTd.style.cssText='text-align:center;color:#8A8F9C;font-size:0.78rem;padding:8px;';
       numTd.textContent=(i+1);
       tr.appendChild(numTd);
-      [r.opportunity,r.stage,r.channel,r.owner,r.close].forEach(function(v){
+      [r.opportunity,r.stage,r.channel,r.owner,r.close,fmtMoney(r.actualFYTD)].forEach(function(v,j){
         var td=document.createElement('td');
         td.style.padding='9px 14px';
+        if(j===5) td.className='pf-num';
         td.textContent=v&&String(v).trim()?v:'\u2014';
         tr.appendChild(td);
       });
@@ -737,7 +750,8 @@ function calcSummary() {
 // ============================================================
 //  PIPELINE
 // ============================================================
-var PIPELINE_STAGES=['Prospect','Qualified','Proposal','Negotiation','Won','Lost'];
+var PIPELINE_STAGES=['Prospect','Contacted','Pitched','Negotiating','Won','On hold','Lost'];
+var pipelineFromFeed=false;
 var pipelineRows=[
   {opportunity:'',value:'',stage:'Prospect',channel:'',owner:'',close:''},
   {opportunity:'',value:'',stage:'Prospect',channel:'',owner:'',close:''}
@@ -749,13 +763,27 @@ function buildPipelineTable(){
 }
 function makePipelineRow(r,num){
   var tr=document.createElement('tr');
+  if(pipelineFromFeed){
+    tr.className='pf-ro';
+    tr.dataset.row=JSON.stringify(r);
+    var cd=r.close?new Date(r.close+'T00:00:00').toLocaleDateString('en-AU',{day:'numeric',month:'short',year:'2-digit'}):'';
+    var sd=r.stageDate?new Date(r.stageDate+'T00:00:00').toLocaleDateString('en-AU',{day:'numeric',month:'short'}):'';
+    var closeTxt=r.stage==='Won'&&cd?'Won '+cd:(r.stage==='Lost'?('Lost '+sd+(r.reason?' \u2014 '+r.reason:'')):(r.stage==='On hold'?('On hold'+(r.reason?' \u2014 '+r.reason:'')):cd));
+    var cells=[num,r.opportunity,r.stage,r.channel,r.owner,closeTxt,fmtMoney(r.actualFYTD)];
+    tr.innerHTML=cells.map(function(v,j){
+      var st=j===0?' style="text-align:center;color:#8A8F9C;font-size:0.78rem;padding:8px;"':(j===6?' class="pf-num"':'');
+      return '<td'+st+'>'+escHtml(v===undefined||v===null||v===''?'\u2014':v)+'</td>';
+    }).join('');
+    return tr;
+  }
   var opts=PIPELINE_STAGES.map(function(s){ return '<option'+(s===r.stage?' selected':'')+'>'+s+'</option>'; }).join('');
   tr.innerHTML='<td style="text-align:center;color:#8A8F9C;font-size:0.78rem;padding:8px;">'+num+'</td>'+
     '<td><input class="action-input" type="text" value="'+(r.opportunity||'')+'" placeholder="Account / opportunity..." oninput="markUnsaved()"></td>'+
     '<td><select class="status-select" onchange="markUnsaved()">'+opts+'</select></td>'+
     '<td><input class="action-input" type="text" value="'+(r.channel||'')+'" placeholder="e.g. ALM, Independent" oninput="markUnsaved()"></td>'+
     '<td><input class="action-input" type="text" value="'+(r.owner||'')+'" placeholder="Name" oninput="markUnsaved()"></td>'+
-    '<td><input class="action-input" type="date" value="'+(r.close||'')+'" oninput="markUnsaved()"></td>';
+    '<td><input class="action-input" type="date" value="'+(r.close||'')+'" oninput="markUnsaved()"></td>'+
+    '<td class="pf-num" style="color:#8A8F9C;padding:8px 12px;">'+escHtml(fmtMoney(r.actualFYTD)||'\u2014')+'</td>';
   return tr;
 }
 function addPipelineRow(){
@@ -766,10 +794,71 @@ function addPipelineRow(){
 function collectPipeline(){
   var a=[];
   document.querySelectorAll('#pipeline-tbody tr').forEach(function(tr){
+    if(tr.dataset.row){ a.push(JSON.parse(tr.dataset.row)); return; }
     var f=tr.querySelectorAll('input,select');
     a.push({opportunity:f[0]?f[0].value:'', stage:f[1]?f[1].value:'Prospect', channel:f[2]?f[2].value:'', owner:f[3]?f[3].value:'', close:f[4]?f[4].value:''});
   });
   return a;
+}
+
+// ============================================================
+//  PPB PIPELINE FEED (live deals + actual sales from the PPB Pipeline CRM)
+//  Served by the Apps Script action=pipelineFeed, which reads the newest
+//  ppb_pipeline_feed.json in Google Drive "1. Claude / CRM".
+// ============================================================
+// Access key: the Apps Script only answers requests that carry the key.
+// Entered once per browser; never stored in this (public) file.
+function getDashKey(){ try{ return localStorage.getItem('gm_dash_key')||''; }catch(e){ return ''; } }
+function apiUrl(qs){ var k=getDashKey(); var q=[qs,k?'key='+encodeURIComponent(k):''].filter(Boolean).join('&'); return CONFIG.SHEETS_URL+(q?'?'+q:''); }
+var keyAsked=false;
+function isUnauthorised(res){ return res&&res.status==='error'&&(res.message==='unauthorised'||res.error==='unauthorised'); }
+function askDashKey(){
+  if(keyAsked) return; keyAsked=true;
+  var k=prompt('This dashboard needs its access key (ask Darren). You only enter it once on this device.', '');
+  if(k===null||!k.trim()){ setSyncStatus('error','Access key needed \u2014 reload to enter it'); return; }
+  try{ localStorage.setItem('gm_dash_key',k.trim()); }catch(e){}
+  location.reload();
+}
+function escHtml(v){ return String(v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+function fmtMoney(v){ if(v===null||v===undefined||v==='') return ''; var n=Number(v); if(isNaN(n)) return ''; return '$'+Math.round(n).toLocaleString('en-AU'); }
+function thisMonthKey(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
+function renderPipelineBar(feed,err){
+  var bar=document.getElementById('pipeline-feed-bar'); if(!bar) return;
+  if(!feed){ bar.innerHTML='<span class="pf-chip off">PPB Pipeline: '+escHtml(err||'not connected')+'</span>'; return; }
+  var s=feed.summary||{}, reps=s.byRep||{}, lap=feed.lapsed||[], mk=thisMonthKey();
+  var lostN=(feed.deals||[]).filter(function(d){ return d.stage==='Lost'&&String(d.stageDate||'').slice(0,7)===mk; }).length;
+  var gen=feed.generatedAt?new Date(feed.generatedAt).toLocaleDateString('en-AU',{day:'numeric',month:'short'}):'';
+  var asAt=feed.salesAsAt?new Date(feed.salesAsAt).toLocaleDateString('en-AU',{day:'numeric',month:'short',year:'numeric'}):'no sales loaded yet';
+  var repHtml=Object.keys(reps).map(function(k){ var r=reps[k]; return '<span>'+escHtml(k)+': <b>'+r.open+'</b> open · <b>'+r.won+'</b> won'+(r.wonActualFYTD?' · '+fmtMoney(r.wonActualFYTD):'')+'</span>'; }).join('');
+  bar.innerHTML='<span class="pf-chip">Live from PPB Pipeline · '+escHtml(gen)+'</span>'+
+    '<span><b>'+(s.open||0)+'</b> open</span><span><b>'+(s.won||0)+'</b> won</span>'+
+    '<span>Won actual FYTD <b>'+(fmtMoney(s.wonActualFYTD)||'$0')+'</b> <small>(sales as at '+escHtml(asAt)+')</small></span>'+
+    '<span><b>'+lostN+'</b> lost this month</span>'+
+    '<span title="Venues that bought this FY or last FY but have not ordered in '+(s.lapsedDays||90)+'+ days"><b>'+(feed.salesAsAt?(s.lapsed||0):'\u2014')+'</b> lapsed venues ('+(s.lapsedDays||90)+'d+)</span>'+
+    '<span class="pf-reps">'+repHtml+'</span>'+
+    (lap.length?'<span class="pf-reps">Lapsed: '+lap.slice(0,8).map(function(a){ return escHtml(a.account)+' <small>(last order '+escHtml(fmtShort(a.lastOrder))+(a.owner?', '+escHtml(a.owner):'')+')</small>'; }).join(' \u00b7 ')+(lap.length>8?' \u00b7 +'+(lap.length-8)+' more':'')+'</span>':'');
+}
+function fmtShort(iso){ return iso?new Date(iso+'T00:00:00').toLocaleDateString('en-AU',{day:'numeric',month:'short',year:'2-digit'}):''; }
+function loadPipelineFeed(manual){
+  if(!CONFIG.SHEETS_URL) return;
+  if(currentMonth!==thisMonthKey()){ if(manual) alert('The live pipeline only replaces the current month. Switch to '+monthLabel(thisMonthKey())+' first.'); return; }
+  fetch(apiUrl('action=pipelineFeed'))
+    .then(function(r){ return r.json(); })
+    .then(function(res){
+      if(!res||res.status!=='ok'||!res.feed){ renderPipelineBar(null,(res&&res.message)?'not available ('+res.message+')':'not connected yet'); return; }
+      var feed=res.feed;
+      pipelineFromFeed=true;
+      var mk=thisMonthKey();
+      pipelineRows=(feed.deals||[]).filter(function(d){ return d.stage!=='Lost'||String(d.stageDate||'').slice(0,7)===mk; }).map(function(d){
+        return {opportunity:d.opportunity, stage:d.stage, channel:d.channel, owner:d.owner||'', close:d.stage==='Won'?(d.wonDate||''):(d.nextDate||''), actualFYTD:d.actualFYTD, lastOrder:d.lastOrder||'', stageDate:d.stageDate||'', reason:d.reason||'', source:'PPB Pipeline'};
+      });
+      buildPipelineTable();
+      var add=document.getElementById('pipeline-add-btn'); if(add) add.style.display='none';
+      renderPipelineBar(feed);
+      if(typeof refreshPresentation==='function') refreshPresentation();
+      if(manual) markUnsaved();
+    })
+    .catch(function(){ renderPipelineBar(null,'could not reach the feed'); });
 }
 
 // ============================================================
@@ -925,7 +1014,7 @@ function newMeeting(dept){
 }
 function loadMeetingsFromSheets(){
   if(!CONFIG.SHEETS_URL) return;
-  fetch(CONFIG.SHEETS_URL+'?action=loadMeetings')
+  fetch(apiUrl('action=loadMeetings'))
     .then(function(r){ return r.json(); })
     .then(function(res){
       if(res.status==='ok'&&res.meetings){
@@ -960,6 +1049,7 @@ function onMonthChange(){
     document.getElementById('month-selector').value=currentMonth; return;
   }
   currentMonth=document.getElementById('month-selector').value;
+  if(currentMonth!==thisMonthKey()){ pipelineFromFeed=false; var add=document.getElementById('pipeline-add-btn'); if(add) add.style.display=''; renderPipelineBar(null,'live view shows on the current month only'); }
   loadFromSheets();
 }
 function monthLabel(key){
@@ -1039,10 +1129,11 @@ function saveToSheets(){
     pipeline:collectPipeline(),
     weeklyMeetings:[collectMeeting('sales')]
   };
-  fetch(CONFIG.SHEETS_URL,{method:'POST',body:JSON.stringify(payload)})
+  fetch(apiUrl(''),{method:'POST',body:JSON.stringify(payload)})
     .then(function(r){ return r.json(); })
     .then(function(res){
       setSaveBtn(false);
+      if(isUnauthorised(res)){ setSyncStatus('error','Not saved \u2014 access key needed'); cacheLocal(payload); askDashKey(); return; }
       if(res.status==='ok'){ setSyncStatus('ok','Saved \u00b7 '+timeNow()); markSaved(); cacheLocal(payload); loadMeetingsFromSheets(); }
       else setSyncStatus('error','Save failed: '+(res.error||'check Apps Script logs'));
     })
@@ -1056,15 +1147,18 @@ function saveToSheets(){
 function loadFromSheets(){
   if(!CONFIG.SHEETS_URL){ setSyncStatus('warn','SHEETS_URL not set'); restoreLocal(); return; }
   setSyncStatus('syncing','Loading\u2026');
-  fetch(CONFIG.SHEETS_URL+'?action=load&monthKey='+currentMonth)
+  fetch(apiUrl('action=load&monthKey='+currentMonth))
     .then(function(r){ return r.json(); })
     .then(function(res){
+      if(isUnauthorised(res)){ setSyncStatus('error','Access key needed'); askDashKey(); return; }
       if(res.status==='ok'&&res.data){
         applyData(res.data);
         setSyncStatus('ok','Loaded \u00b7 '+timeNow()); markSaved(); cacheLocal(res.data);
+        loadPipelineFeed(false);
       } else {
         setSyncStatus('warn','No Sheets data for '+monthLabel(currentMonth)+' \u2014 enter figures and save');
         recalcAll(); markSaved();
+        loadPipelineFeed(false);
       }
     })
     .catch(function(){
@@ -1110,11 +1204,11 @@ function currentTabName(){
 }
 function sendHeartbeat(){
   if(!CONFIG.SHEETS_URL) return;
-  fetch(CONFIG.SHEETS_URL,{method:'POST',body:JSON.stringify({action:'heartbeat',sessionId:SESSION_ID,name:VIEWER_NAME,tab:currentTabName()})}).catch(function(){});
+  fetch(apiUrl(''),{method:'POST',body:JSON.stringify({action:'heartbeat',sessionId:SESSION_ID,name:VIEWER_NAME,tab:currentTabName()})}).catch(function(){});
 }
 function refreshPresence(){
   if(!CONFIG.SHEETS_URL) return;
-  fetch(CONFIG.SHEETS_URL+'?action=presence')
+  fetch(apiUrl('action=presence'))
     .then(function(r){ return r.json(); })
     .then(function(res){
       var badge=document.getElementById('presence-badge');
@@ -1144,7 +1238,7 @@ function applyData(data){
     });
   }
   if(data.actionPlan&&data.actionPlan.length){ actionPlanRows=data.actionPlan; buildActionPlanTable(); }
-  if(data.pipeline&&data.pipeline.length){ pipelineRows=data.pipeline; buildPipelineTable(); }
+  if(data.pipeline&&data.pipeline.length&&!(pipelineFromFeed&&currentMonth===thisMonthKey())){ pipelineRows=data.pipeline; buildPipelineTable(); }
   recalcAll();
 }
 function recalcAll(){
